@@ -81,6 +81,8 @@ Lundberg, S. M., & Lee, S.-I. (2017). A unified approach to interpreting model p
 
 Arrieta, A. B., Díaz-Rodríguez, N., Del Ser, J., Bennetot, A., Tabik, S., Barbado, A., and others. (2020). Explainable artificial intelligence (XAI): Concepts, taxonomies, opportunities and challenges toward responsible AI.
 
-## Note for final version
+## Code repository
 
-replace the placeholder repository link with the real github or gitlab link, and if needed add the exact titles of the stakeholder needs and cognitive load papers that were already summarized in the notes.
+the code for this project is now public here: https://github.com/FerdinandPaar/xai-heart-disease-project
+
+i can cite this repo in the final paper, and the README already gives the basic run command. i still need to add the exact titles of the stakeholder needs and cognitive load papers if i want the references section to be fully complete.
