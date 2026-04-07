@@ -1,88 +1,137 @@
-# Explainable AI final report draft
+# Explainable AI Report - Post-hoc Explanations on Heart Disease Classification
+
+Ferdinand Paar | Radboud University, School of AI | April 2026
+
+---
 
 ## Introduction
 
-For my final assignment i decided to focus on heart disease prediction using the heart.csv dataset. This is a good use case because it is a real medical problem and the model output can matter a lot for a patient, so just having a prediction is not enough. In this kind of setting the explanation should help someone understand why the model is saying risk is high or low, and also if the explanation looks reasonable from a medical point of view.
+This report answers the questions from workgroup 4. Part A covers LIME explanations for a regression and an image task. Part B covers SHAP plus counterfactual explanations for the heart disease dataset and reflects on the human-centered XAI paper by Liao et al. (2021).
 
-My research question is: how well can post-hoc explanation methods help me understand a heart disease classifier, and which type of explanation is most useful for a person who is not an expert in machine learning? I use this question because i want to compare local explanations and global explanations on the same model instead of jumping between many different datasets. I think this makes the report much more clear and also more realistic.
+---
 
-The model i use is a random forest classifier trained on the heart disease data. This model is not super simple like logistic regression, so it makes sense to use post-hoc explanations on top of it. In this report i mainly compare LIME, SHAP, and one new method that was not covered in the lectures: counterfactual explanations. This last one is important for the assignment because it gives me something new besides the lecture methods.
+## Part A - LIME
 
-I also use the ideas from the papers i already read about stakeholder needs and cognitive load. The main point i take from them is that an explanation is only useful if the right person can actually understand and use it. So for this report i try to keep the explanation style simple, and i focus on what a student or a doctor could get out of it instead of making it sound too technical.
+### Regression task
 
-## Methods
+The local surrogate model in LIME is a **sparse linear regression** (LASSO). Its coefficients are the feature importances for that specific prediction.
 
-The data is split into train and test sets, and the model is trained on the training part only. The target is whether the person has heart disease or not. For the model i use a random forest because it handles tabular data pretty well and it usually gives decent accuracy without too much tuning.
+When factors have opposing directions it means the model is balancing competing signals at the same time. In the insurance task, "smoker=yes" pushes the prediction toward high cost while "age=25" pushes it lower - the final value is just the net balance of all these individual contributions.
 
-For the explanations i use three methods:
+Using 1 feature drops fidelity a lot because the RF uses all features together to make a decision, and a single linear term can only capture one slice of that. R² is correspondingly low. Adding features helps fast: R² goes from 0.16 with 1 feature to around 0.39 at 5 features, then levels off near 0.50 (see Figure 16 in the heart disease results). Most of the gain comes from the first 5 features.
 
-LIME gives a local explanation for one specific prediction. It works by making small perturbations around one instance and then fitting a simple local surrogate model. In my case this is useful because i can ask why one patient was classified as high risk. The good thing about LIME is that it is easier to read than the full black box model, but the weak part is that the explanation can change if the sampling changes a bit.
+### Image classification task
 
-SHAP gives feature contributions based on Shapley values. I used it both in a local way, with waterfall plots for single patients, and in a more global way, with beeswarm and bar plots. SHAP is nice because it tells me not only what matters for one person, but also which features are important across the whole dataset. It is more grounded than just a random importance chart, but it can still be slow and it still has issues when features are related to each other.
+LIME for images splits the image into superpixels (groups of pixels with similar color/texture) and randomly masks some of them out to see which ones matter for the prediction. Positive superpixels support the predicted label, negative ones push against it.
 
-The new method i add is counterfactual explanations. The basic idea is simple: instead of asking why the model made a prediction, i ask what would need to change for the prediction to change. For a heart disease model this is kind of interesting because it can show a minimal change that flips the output from disease to no disease. I would use a method like DiCE style counterfactuals for this. This is not always super practical in medicine, but it is a strong extra explanation method because it gives an actionable direction, at least in theory.
+For the cat-and-dog image the top-5 labels and probabilities are in the notebook. Fewer superpixels produce a coarser explanation that can miss local detail; more give finer resolution but become noisier. A mid-range count works best.
 
-For evaluation i do not only look at whether the explanation looks pretty. I also think about fidelity, stability, sparsity, and plausibility. Fidelity means how close the local explanation is to the real model behavior. Stability means if small changes in the input give almost same explanation. Sparsity means the explanation should not use too many features at once, because then it gets hard to read. Plausibility means the explanation should still make sense in the real world and not tell the user something impossible.
+---
 
-## Results
+## Part B - SHAP
 
-The random forest model gives a decent classification result on the heart disease data, so it is good enough for explanation experiments. The exact score depends on the split, but the model seems strong enough that the explanation methods are not being tested on something totally broken.
+### Dataset and Model
 
-From the SHAP results, the most important features keep coming up as cp, thalach, oldpeak, and ca. This is one of the main patterns i see in the notebook. cp, which is chest pain type, often pushes the prediction toward disease when it is high or when the category is more risky. thalach, which is maximum heart rate, often pushes in the opposite direction, meaning higher values can lower the predicted risk. oldpeak also matters a lot and tends to push toward disease when it is high. This seems pretty reasonable for a heart disease task and it matches what a person would expect from a medical dataset.
+![Figure 1: EDA - Heart Disease Dataset](outputs/figure_01_eda_heart_disease_dataset.png)
 
-The local SHAP waterfall plots show that different patients can have very different reasons for the same prediction. That is actually important because it means the model is not using one fixed rule for everybody. In one case chest pain may dominate, while in another case oldpeak or thalach can be stronger. The beeswarm plot also shows that the same important features are used across many instances, but the direction can flip depending on the feature value.
+Figure 1 shows the class distribution and Pearson correlations with the target. The classes are nearly balanced (499 vs. 526). `cp` and `thalach` have the strongest positive correlations (around +0.43), while `oldpeak` and `exang` have the strongest negative ones (around -0.43). `fbs` and `restecg` are close to zero and contribute very little to the predictions.
 
-LIME gives a similar kind of local story. For a single patient it can point to a few features that pushed the model up or down. In practice i think LIME is easy to show to someone fast, because it feels like a local mini model. But the explanation is a bit more fragile than SHAP. If i rerun it or change the sampling, the exact bars can move a bit.
+The model is a Random Forest with 500 trees. A grouped train/test split was used to prevent leakage from duplicated patient profiles. Hold-out accuracy is 0.82, grouped 5-fold CV 0.81. On the test set: 79 correct no-disease, 90 correct disease, 25 false positives and 12 false negatives.
 
-The counterfactual view is different. Instead of saying cp and oldpeak are important, it asks what would need to be different to get a different prediction. For this heart disease case, this can be useful for thinking about recourse, but it also gets tricky because not every feature is realistically changeable. For example, some medical variables are not things a patient can just edit in real life. So the counterfactual explanation can look nice on paper, but it can also be misleading if i do not check if the changes are actually possible.
+### Q1 and Q2
 
-Overall the result is that SHAP gave me the clearest global picture, LIME gave me a quick local picture, and counterfactuals gave me a more action-style explanation. I think SHAP was the strongest for showing the structure of the model, but counterfactuals were the most interesting because they are not covered in the lectures and they connect more directly to decision support.
+![Figure 4: SHAP Waterfall - Instance 0](outputs/figure_04_shap_waterfall_instance0.png)
 
-## Discussion
+Figure 4 is the SHAP waterfall plot for instance 0. The base value E[f(X)] = 0.429 is the model's average predicted probability across the training data. The final output f(x) = 0.378 is below this, so the model predicts no disease. The true label is also no disease, so the prediction is correct.
 
-The biggest pitfall in this whole project is that explanations are not the same thing as truth. A SHAP bar or a LIME bar can look convincing, but that does not mean the model is really using the same logic as a doctor would use. It only means the explanation is approximating the model behavior. So i should not say the explanation proves the model is correct.
+The 3 most important features for this instance are `ca=1` (-0.17), `oldpeak=0` (+0.10) and `chol=203` (+0.08). `ca` has the biggest effect, pulling toward no disease. Both are the correct top-3 regardless of patient since they consistently show large bars in the global plots too.
 
-Another issue is feature dependence. The heart dataset has variables that are probably related to each other, and SHAP or LIME can struggle when features are correlated. This means the feature importance can be a little unstable or misleading. Counterfactuals also have a problem here because the suggested change might break the relationship between features and make an impossible patient.
+### Q3
 
-There is also an ethical side. Since this is medical data, the explanation should not give false confidence. If the model says someone is high risk, a pretty explanation can make the result look more trustworthy than it really is. That is dangerous if people start using it like it is a diagnosis. The explanation should support a decision, not replace medical judgement.
+![Figure 5: SHAP Beeswarm - Test Set](outputs/figure_05_shap_beeswarm_testset.png)
 
-From a stakeholder view, i think different people need different explanation styles. A patient might want a very simple answer, like what changed the risk the most. A doctor may want a more technical picture and maybe also want to check if the explanation is stable across cases. This is why the paper about stakeholder needs is useful, because it reminds me that one explanation does not fit everybody.
+Figure 5 places all test instances on one plot. Each dot is one patient, horizontal position is their SHAP value for that feature, and color shows the original feature value (red = high, blue = low). Three features worth describing:
 
-The cognitive load paper is also relevant because if i give too many features or too much technical detail, the explanation becomes harder instead of easier. So for the final report i should keep the explanations short and focus on the main features only. That is also why the counterfactuals need care, because too many changed features would be hard to follow.
+`ca`: High values (red, many coloured vessels) push toward no disease; low values toward disease. So fewer coloured vessels is a risk factor.
 
-For evaluation, i think the best thing would be to report fidelity and stability for LIME/SHAP, and validity, proximity, and diversity for the counterfactuals. If i had more time, i would also do a small user study where a few people compare the explanation types and say which one they understand better. That would be more convincing than only showing plots.
+`thal`: Low values (blue) push toward disease, matching certain thalassemia types being associated with higher risk.
 
-The code for the project should be uploaded to a public GitHub or GitLab repository and cited in the final paper. It should also include a small README with how to run the notebook or script. The pitch presentation/video should then summarize the use case, the model, the explanations, and the main take-away in a short and simple way.
+`oldpeak`: High values (red) push toward disease, consistent with the EDA result in Figure 1 - ST depression during exercise signals reduced blood flow.
 
-## Highly cited papers i can use
+### Q4
 
-I looked a bit more for papers that are really cited a lot in this area, so these are probly the safest ones to mention in the final version. The citation counts below are from OpenAlex and i checked them on 7 April 2026, so they can change later a bit.
+Sorting instances by predicted output in the heatmap shows a clear gradient from a blue left (low risk) to a red right (high risk) for `ca`, `thal` and `oldpeak`. Features like `fbs`, `restecg` and `age` are pale across the full range - the model ignores them regardless of the prediction.
 
-- Arrieta et al. (2020), *Explainable Artificial Intelligence (XAI): Concepts, taxonomies, opportunities and challenges toward responsible AI* - about 8400 citations
-- Lundberg and Lee (2017), *A Unified Approach to Interpreting Model Predictions* - about 7622 citations
-- Ribeiro, Singh, and Guestrin (2016), *Why Should I Trust You? Explaining the Predictions of Any Classifier* - about 4905 citations
-- Dwivedi et al. (2022), *Explainable AI (XAI): Core Ideas, Techniques, and Solutions* - about 1059 citations
-- Mothilal, Sharma, and Tan (2020), *Explaining machine learning classifiers through diverse counterfactual explanations* - about 1011 citations
-- Wachter, Mittelstadt, and Russell (2017), *Counterfactual Explanations Without Opening the Black Box* - about 561 citations
+### Q5 and Q6
 
-For my topic, the most useful combo is probly Ribeiro for LIME, Lundberg and Lee for SHAP, and then Wachter plus Mothilal for counterfactual explanations. That gives me both classic lecture methods and the new method with solid references.
+Computing SHAP for the full training set gives the same ranking: `ca` (mean |SHAP| = 0.10), `thal` (0.09), `oldpeak` (0.08). The plots are denser with 820 instances instead of 205 and bar values are slightly smoother, but no new pattern comes out.
+
+### Q7 and Q8
+
+Two contrastive instances (560 and 277, both f(x) = 0.966) were found by Euclidean distance in SHAP space from instance 0 (f(x) = 0.004). Where instance 0 has `ca=-0.18` and `thal=-0.14` pulling toward no disease, both contrastive instances have `thal=+0.15` and `ca=+0.14` pushing toward disease, with `trestbps=+0.12` and `chol=+0.12` on top. Every major bar changed sign - the RF uses different logic for different patients. Waterfall plots for all three are in the notebook (Figures 11-13).
+
+---
+
+### LIME on Heart Disease
+
+![Figure 14: LIME - Instance 0 (No Disease)](outputs/figure_14_lime_instance0.png)
+
+Figure 14 is the LIME explanation for instance 0 (R² = 0.500, 8 features). Biggest bars opposing disease: `thal 2-3` (-0.18) and `ca 0-1` (-0.15). Biggest bars supporting disease: `slope 1-2` (+0.10) and `oldpeak = 0` (+0.10). LIME uses bin conditions (e.g. `ca <= 1.00`) instead of continuous values - reads like a rule but loses exact magnitudes. A disease instance (Figure 15 in the notebook) shows the reverse pattern, with `ca <= 0.00` (+0.23) and `thal <= 2.00` (+0.19) now dominant.
+
+![Figure 16: LIME Fidelity vs Feature Count](outputs/figure_16_lime_fidelity_curve.png)
+
+Figure 16 plots local R² against feature count for instance 0. R² starts at 0.16 with 1 feature, reaches 0.39 at 5, and flattens near 0.50 from 8 onward. Adding more than 5 features barely improves fidelity but makes the chart harder to read. The default of 8 features captures essentially all available local fidelity at a still-readable length.
+
+---
+
+### Counterfactual Explanations (new method)
+
+![Figure 17: Counterfactual - Disease to No Disease](outputs/figure_17_counterfactual_bar.png)
+
+Figure 17 shows the changes needed to flip a disease prediction to no disease using nearest-opposite-neighbour. Seven features changed (L2 = 3.850, validity = True). The biggest changes are `chol` (+27, from 248 to 275), `trestbps` (+10), and `age` (-9). Three binary features also flipped: `sex`, `exang` and `ca`.
+
+Validity is guaranteed because the counterfactual is drawn from the opposite predicted class. Plausibility is guaranteed because it is a real patient record. The main limitation is that sparsity is not optimised - 7 changed features is harder to interpret than a 2 or 3 feature counterfactual. Methods like DiCE (Mothilal et al., 2020) explicitly minimise the number of changes. Also `age` and `sex` cannot be changed in practice, so a real clinical application would need to restrict the search to actionable features only (Ustun et al., 2019).
+
+---
+
+## Human-Centered XAI - Liao et al. (2021)
+
+Three aspects from this paper stood out.
+
+**Different people need different types of explanations.** A data scientist needs a global bar chart; a doctor wants a local waterfall to check a specific case against clinical judgment; a patient asking "how do I lower my risk?" needs a plain-language counterfactual. There is no best format in general - it depends on who is asking. Cai et al. (2019) confirmed this with radiologists: clinicians needed explanations that fit into their workflow, not just output shown after the fact.
+
+**Cognitive load limits how much is useful.** Showing all 13 features can make things harder, not easier, for a non-expert. Going from 8 to 13 features in LIME gains almost no fidelity (Figure 16) but makes the output harder to act on. Miller (2019) found in a review of social science research that good explanations are short, contrastive and adapted to the audience.
+
+**A convincing explanation can cause over-trust.** A clean LIME chart might lead a clinician to accept a prediction without questioning it, which is most dangerous when the model gives a false negative. The RF probability and LIME R² are shown together in the notebook to give a partial signal about reliability - a low R² means the surrogate is a poor local fit and the explanation should be read with caution.
+
+---
+
+## Conclusion
+
+SHAP gave the most complete view with exact values for both local and global analysis. LIME gave fast local summaries with a fidelity score but some instability. Counterfactuals are the only method that answers "what to change", most useful for patients and regulatory contexts, though sparsity and actionability need improvement.
+
+`ca`, `thal`, `oldpeak` and `cp` came out as the most important features across all three methods. No single method is enough on its own.
+
+---
 
 ## References
 
-Wachter, S., Mittelstadt, B., & Russell, C. (2017). Counterfactual explanations without opening the black box: Automated decisions and the GDPR.
+Ribeiro, M. T., Singh, S., & Guestrin, C. (2016). Why should I trust you? Explaining the predictions of any classifier. KDD.
 
-Mothilal, R. K., Sharma, A., & Tan, C. (2020). Explaining machine learning classifiers through diverse counterfactual explanations.
+Lundberg, S. M., & Lee, S.-I. (2017). A unified approach to interpreting model predictions. NeurIPS.
 
-Ustun, B., Spangher, A., & Liu, Y. (2019). Actionable recourse in linear classification.
+Wachter, S., Mittelstadt, B., & Russell, C. (2017). Counterfactual explanations without opening the black box. Harvard JOLT.
 
-Ribeiro, M. T., Singh, S., & Guestrin, C. (2016). Why should i trust you? Explaining the predictions of any classifier.
+Mothilal, R. K., Sharma, A., & Tan, C. (2020). Explaining machine learning classifiers through diverse counterfactual explanations. ACM FAccT.
 
-Lundberg, S. M., & Lee, S.-I. (2017). A unified approach to interpreting model predictions.
+Liao, Q. V., Gruen, D., & Miller, S. (2021). Questioning the AI: Informing design practices for XAI user experiences. CHI.
 
-Arrieta, A. B., Díaz-Rodríguez, N., Del Ser, J., Bennetot, A., Tabik, S., Barbado, A., and others. (2020). Explainable artificial intelligence (XAI): Concepts, taxonomies, opportunities and challenges toward responsible AI.
+Cai, C. J., et al. (2019). Human-centered tools for coping with imperfect algorithms during medical decision-making. CHI.
 
-## Code repository
+Miller, T. (2019). Explanation in artificial intelligence: Insights from the social sciences. Artificial Intelligence, 267, 1-38.
 
-the code for this project is now public here: https://github.com/FerdinandPaar/xai-heart-disease-project
+Arrieta, A. B., et al. (2020). Explainable artificial intelligence (XAI): Concepts, taxonomies, opportunities and challenges toward responsible AI. Information Fusion, 58, 82-115.
 
-i can cite this repo in the final paper, and the README already gives the basic run command. i still need to add the exact titles of the stakeholder needs and cognitive load papers if i want the references section to be fully complete.
+Ustun, B., Spangher, A., & Liu, Y. (2019). Actionable recourse in linear classification. ACM FAccT.
+
+Code: https://github.com/FerdinandPaar/xai-heart-disease-project
