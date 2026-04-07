@@ -8,6 +8,7 @@ X_AI_Ass4/outputs/
 XAI_Lectures/
 *.pdf
 *.ipynb
+!X_AI_Ass4/heart_xai_notebook.ipynb
 X_AI_Ass4/code-students/
 X_AI_Ass4/notebook-students/
 XAI_Ass2.py
